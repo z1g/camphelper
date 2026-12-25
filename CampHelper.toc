@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: CampHelper
+## Notes: Popup at a campsite listing placed objects, buffs, and free slots.
+## Author: Chicken
+## Version: 1.0.0
+## SavedVariables: CampHelperDB
+## OptionalDeps: EllesmereUI
+
+CampHelperData.lua
+CampHelper.lua
