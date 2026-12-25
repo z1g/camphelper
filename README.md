@@ -4,7 +4,7 @@ WoW Forever addon. When you walk up to a campsite, a window lists the objects al
 
 ![camphelper](camphelper.png)
 
-The panel stays hidden until a fire or camp object is actually nearby. **Camp Benefits** lasts an hour after you walk away — that buff does not keep the window up. Hover the campfire once if the slot cap (3 / 5 / 10) is missing. Nameplates, mouseover/target, and world-object tooltips are what count as “nearby.”
+The panel stays hidden until a fire or camp object is actually nearby, then it stays up until you walk away (~40 yards). You do not need to keep hovering. **Camp Benefits** lasts an hour after you leave — that buff does not keep the window up. Hover the campfire once if the slot cap (3 / 5 / 10) is missing. Nameplates, mouseover/target, and world-object tooltips are how it first notices the camp.
 Forever has no addon API for “objects at this camp.”
 
 ## Install

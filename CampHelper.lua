@@ -4,14 +4,17 @@
   Forever does not expose a campsite object list. Nearby fires and
   profession objects are gathered from nameplates, mouseover/target,
   world tooltips (no item link), and the Camp Benefits aura tooltip.
-  Slot caps come from the fire: Basic 3, Journeyman 5, Expert 10.
+  After a sighting the window stays while you are still near that
+  world position (not a 4s hover timer). Slot caps: Basic 3,
+  Journeyman 5, Expert 10.
 ]]
 
 local ADDON_NAME, ns = ...
 
 local PREFIX = "|cffffcc00CampHelper|r: "
 local TICK = 0.25
-local HOLD = 4
+local HOLD = 30 -- only if world position is unreadable
+local LEAVE = 40 -- yards from last seen fire/object
 local ROW_H = 36
 local WIDTH = 340
 local CAMP_BENEFITS = ns.CAMP_BENEFITS
@@ -35,6 +38,7 @@ local camp = {
   slots = nil,
   objects = {}, -- family -> { entry, itemID, seen }
   seenAt = 0,
+  x = nil, y = nil, inst = nil, -- last seen world pos
 }
 
 local function Secret(v)
@@ -174,8 +178,37 @@ local function MatchItem(text, allowAmbiguous)
   return nil
 end
 
+local function PlayerYards()
+  if UnitPosition then
+    local ok, a, b, _, inst = pcall(UnitPosition, "player")
+    if ok and Readable(a) and Readable(b) and type(a) == "number" and type(b) == "number" then
+      if Secret(inst) or type(inst) ~= "number" then inst = 0 end
+      return a, b, inst
+    end
+  end
+  if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition
+      and C_Map.GetWorldPosFromMapPos) then
+    return nil
+  end
+  local okm, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+  if not okm or Secret(mapID) or type(mapID) ~= "number" then return nil end
+  local okp, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
+  if not okp or not pos or Secret(pos) then return nil end
+  local okw, continentID, worldPos = pcall(C_Map.GetWorldPosFromMapPos, mapID, pos)
+  if not okw or not worldPos or Secret(worldPos) then return nil end
+  local x, y = worldPos.x, worldPos.y
+  if Secret(x) or Secret(y) or type(x) ~= "number" or type(y) ~= "number" then return nil end
+  local inst = continentID
+  if Secret(inst) or type(inst) ~= "number" then inst = mapID end
+  return x, y, inst
+end
+
 local function TouchCamp()
   camp.seenAt = GetTime()
+  local x, y, inst = PlayerYards()
+  if x then
+    camp.x, camp.y, camp.inst = x, y, inst
+  end
 end
 
 local function NoteFire(fire)
@@ -194,9 +227,21 @@ local function NoteItem(entry)
   TouchCamp()
 end
 
+local function StillHere()
+  if camp.x == nil then return nil end
+  local x, y, inst = PlayerYards()
+  if x == nil then return nil end
+  if inst ~= camp.inst then return false end
+  local dx, dy = x - camp.x, y - camp.y
+  return (dx * dx + dy * dy) < (LEAVE * LEAVE)
+end
+
 local function CampActive()
   if testing and GetTime() < testUntil then return true end
   if camp.seenAt == 0 then return false end
+  local here = StillHere()
+  if here == true then return true end
+  if here == false then return false end
   return (GetTime() - camp.seenAt) < HOLD
 end
 
@@ -205,6 +250,7 @@ local function WipeCamp()
   camp.slots = nil
   wipe(camp.objects)
   camp.seenAt = 0
+  camp.x, camp.y, camp.inst = nil, nil, nil
 end
 
 local function CountUsed()
@@ -739,8 +785,18 @@ SlashCmdList.CAMPHELPER = function(msg)
     end
   elseif cmd == "dump" then
     local used = CountUsed()
-    Print(string.format("fire=%s slots=%s used=%d active=%s",
-      tostring(camp.fireName), tostring(camp.slots), used, tostring(CampActive())))
+    local dist = "?"
+    if camp.x then
+      local x, y, inst = PlayerYards()
+      if x and inst == camp.inst then
+        local dx, dy = x - camp.x, y - camp.y
+        dist = string.format("%.1f", math.sqrt(dx * dx + dy * dy))
+      elseif x then
+        dist = "instance-change"
+      end
+    end
+    Print(string.format("fire=%s slots=%s used=%d active=%s yards=%s",
+      tostring(camp.fireName), tostring(camp.slots), used, tostring(CampActive()), dist))
     for family, rec in pairs(camp.objects) do
       Print("  " .. family .. ": " .. (rec.entry.name or "?"))
     end
